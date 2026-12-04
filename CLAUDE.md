@@ -4,6 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
+## 言語設定
+
+- ユーザーとの会話（回答、質問、作業の説明、完了報告、エラーの解説）は、すべて日本語で行う。
+- 計画やTodoリストも日本語で書く。
+- コードのコメントとコミットメッセージは日本語で書く。
+- 変数名、関数名、ファイル名は英語にする。
+- コマンドやエラーメッセージの原文は翻訳せず、必要に応じて日本語で解説を添える。
+
 ## 概要
 タスク管理カンバン。タスクの追加・編集・削除・一覧表示とステータス管理（Todo / In Progress / Done）ができる。
 Next.js + Supabaseで構築し、Vercelにデプロイする。
@@ -20,13 +28,18 @@ Next.js + Supabaseで構築し、Vercelにデプロイする。
 ```
 task-kanban/
 ├── src/
-│   └── app/               # App Router のルート
-│       ├── layout.tsx     # ルートレイアウト
-│       ├── page.tsx       # トップページ
-│       ├── globals.css    # グローバルスタイル（Tailwind v4 のテーマ変数）
-│       └── favicon.ico
-├── __tests__/             # Vitest のテスト（例: page.test.tsx）
+│   ├── app/               # App Router のルート
+│   │   ├── layout.tsx     # ルートレイアウト
+│   │   ├── page.tsx       # トップページ
+│   │   ├── globals.css    # グローバルスタイル（Tailwind v4 のテーマ変数）
+│   │   └── favicon.ico
+│   ├── lib/
+│   │   └── supabase.ts    # Supabase クライアント生成と接続チェック
+│   └── instrumentation.ts # サーバー起動時フック（Supabase 接続チェック）
+├── __tests__/             # Vitest のテスト（例: page.test.tsx, supabase.test.ts）
 ├── public/                # 静的ファイル（画像・SVG など）
+├── .env.example           # 環境変数のテンプレート（コミット対象）
+├── .mcp.json              # MCP サーバー設定（Supabase MCP）
 ├── next.config.ts         # Next.js 設定
 ├── vitest.config.mts      # Vitest 設定
 ├── eslint.config.mjs      # ESLint 設定（flat config）
@@ -34,6 +47,38 @@ task-kanban/
 ├── AGENTS.md              # エージェント向け注意事項（next dev が自動生成）
 └── CLAUDE.md
 ```
+
+## Supabase 接続設定
+
+### 環境変数
+`.env.example` を `.env.local` にコピーして値を設定する（`.env*` は `.gitignore` 対象で、`.env.example` のみ例外としてコミットする）。
+
+| 変数名 | 内容 |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | プロジェクトの API URL（`https://<project-ref>.supabase.co`） |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable キー（`sb_publishable_...`）。旧 anon キーではなくこちらを使う |
+
+- `NEXT_PUBLIC_` 付きの変数はブラウザに公開される。secret キー（`sb_secret_...`）や service_role キーは絶対にこの名前で置かない。
+- 値は Supabase MCP の `get_project_url` / `get_publishable_keys` で確認できる。
+- Vercel にデプロイする際は、同じ2つの変数を Vercel の環境変数にも設定する。
+
+### クライアント（`src/lib/supabase.ts`）
+- Supabase クライアントは `createSupabaseClient()` で生成する。`createClient` を各所で直接呼ばない。
+- 環境変数が未設定の場合は例外を投げる（エラーメッセージで設定方法を案内）。
+- 使用パッケージは `@supabase/supabase-js` のみ（`@supabase/ssr` は未導入）。Cookie ベースの認証などが必要になったら導入を検討する。
+
+### 起動時の接続チェック（`src/instrumentation.ts`）
+- Next.js の `register()` フックで、サーバー起動時（Node.js ランタイムのみ）に `checkSupabaseConnection()` を1回実行する。
+- 失敗時のみ `console.error` で `[Supabase] 接続に失敗しました: ...` を出力する。`npm run dev` のログにこれが出たら `.env.local` の値を確認する。
+- 接続チェックは存在しないテーブル `__connection_check__` を問い合わせ、PostgREST のエラーコード `PGRST205`（テーブル未存在）が返れば「キーが有効で DB まで到達できた」とみなして成功扱いにする。テーブルが1つもない段階でも検証できるようにするための仕組み。
+
+### テスト
+- `__tests__/supabase.test.ts` では外部依存である `@supabase/supabase-js` の `createClient` を `vi.mock` でモックし、環境変数は `vi.stubEnv` で設定する（`afterEach` で `vi.unstubAllEnvs()` / `vi.resetAllMocks()` を呼んで状態を戻す）。
+- テストから実際の Supabase プロジェクトには接続しない。
+
+### Supabase MCP
+- `.mcp.json` に Supabase MCP（`https://mcp.supabase.com/mcp`）を設定済み。テーブル確認（`list_tables`）、マイグレーション適用（`apply_migration`）、型生成（`generate_typescript_types`）などに使う。
+- スキーマ変更前は既存テーブルを確認し、変更はマイグレーションとして適用する。
 
 ## 開発コマンド
 
