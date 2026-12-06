@@ -33,10 +33,18 @@ task-kanban/
 │   │   ├── page.tsx       # トップページ
 │   │   ├── globals.css    # グローバルスタイル（Tailwind v4 のテーマ変数）
 │   │   └── favicon.ico
+│   ├── components/        # クライアントコンポーネント
+│   │   ├── TaskBoard.tsx  # カンバン本体（一覧取得・追加・更新・削除と状態管理）
+│   │   ├── TaskCard.tsx   # タスク1件の表示と編集モード切り替え
+│   │   ├── TaskForm.tsx   # 追加・編集共通のフォーム（入力チェック付き）
+│   │   └── ConfirmDialog.tsx # 削除前の確認ダイアログ（role="alertdialog"）
 │   ├── lib/
-│   │   └── supabase.ts    # Supabase クライアント生成と接続チェック
+│   │   ├── supabase.ts    # Supabase クライアント生成と接続チェック
+│   │   ├── database.types.ts # Supabase MCP で生成した DB の型（手で編集しない）
+│   │   └── tasks.ts       # タスクの型・ステータス定義・入力チェック・CRUD 関数
 │   └── instrumentation.ts # サーバー起動時フック（Supabase 接続チェック）
-├── __tests__/             # Vitest のテスト（例: page.test.tsx, supabase.test.ts）
+├── __tests__/             # Vitest のテスト（例: page.test.tsx, TaskBoard.test.tsx）
+│   └── helpers/fakeSupabase.ts # テスト用のインメモリ Supabase（tasks テーブルのみ）
 ├── public/                # 静的ファイル（画像・SVG など）
 ├── .env.example           # 環境変数のテンプレート（コミット対象）
 ├── .mcp.json              # MCP サーバー設定（Supabase MCP）
@@ -64,6 +72,7 @@ task-kanban/
 
 ### クライアント（`src/lib/supabase.ts`）
 - Supabase クライアントは `createSupabaseClient()` で生成する。`createClient` を各所で直接呼ばない。
+- 戻り値は `SupabaseClient<Database>` で、テーブル名やカラムが型チェックされる。
 - 環境変数が未設定の場合は例外を投げる（エラーメッセージで設定方法を案内）。
 - 使用パッケージは `@supabase/supabase-js` のみ（`@supabase/ssr` は未導入）。Cookie ベースの認証などが必要になったら導入を検討する。
 
@@ -72,7 +81,26 @@ task-kanban/
 - 失敗時のみ `console.error` で `[Supabase] 接続に失敗しました: ...` を出力する。`npm run dev` のログにこれが出たら `.env.local` の値を確認する。
 - 接続チェックは存在しないテーブル `__connection_check__` を問い合わせ、PostgREST のエラーコード `PGRST205`（テーブル未存在）が返れば「キーが有効で DB まで到達できた」とみなして成功扱いにする。テーブルが1つもない段階でも検証できるようにするための仕組み。
 
+### tasks テーブル
+| カラム | 型 | 備考 |
+| --- | --- | --- |
+| `id` | uuid | 主キー。`gen_random_uuid()` |
+| `title` | text | 必須。前後の空白を除いて1〜100文字（CHECK 制約） |
+| `description` | text | 既定値 `''`。1000文字以内（CHECK 制約） |
+| `status` | text | `todo` / `in_progress` / `done`（CHECK 制約）。既定値 `todo` |
+| `created_at` | timestamptz | 既定値 `now()`。一覧はこの昇順で表示する |
+| `updated_at` | timestamptz | トリガー `tasks_set_updated_at` で更新時に自動設定 |
+
+- 文字数の上限は `src/lib/tasks.ts` の `titleMaxLength` / `descriptionMaxLength` と DB の CHECK 制約で二重に持っている。変えるときは両方を合わせる。
+- RLS は有効だが、認証がまだないため anon / authenticated に select・insert・update・delete をすべて許可している（ユーザー承認済みの暫定措置）。publishable キーを知っていれば誰でも書き換えられるので、認証を入れたらポリシーを絞る。
+- スキーマを変えたら `generate_typescript_types` で型を作り直し、`src/lib/database.types.ts` を上書きする。
+
+### 画面の構成
+- トップページ（Server Component）がクライアントコンポーネント `TaskBoard` を描画し、`TaskBoard` がブラウザから supabase-js で直接 CRUD を行う（Server Actions は使っていない）。
+- 操作が成功したら、再取得せずローカルの state を更新して一覧に反映する。失敗時は `role="alert"` でエラーを表示し、一覧は変えない。
+
 ### テスト
+- 画面のテスト（`page.test.tsx` / `TaskBoard.test.tsx`）では、`createClient` の戻り値を `__tests__/helpers/fakeSupabase.ts` の `createFakeSupabase()` に差し替える。`makeTaskRow()` で初期データを作り、`failOn('insert', ...)` などで失敗を再現し、`rows` で保存後の状態を確認する。tasks.ts で新しいクエリの書き方（メソッドチェーン）を使ったら、偽物側にも同じチェーンを追加する。
 - `__tests__/supabase.test.ts` では外部依存である `@supabase/supabase-js` の `createClient` を `vi.mock` でモックし、環境変数は `vi.stubEnv` で設定する（`afterEach` で `vi.unstubAllEnvs()` / `vi.resetAllMocks()` を呼んで状態を戻す）。
 - テストから実際の Supabase プロジェクトには接続しない。
 
