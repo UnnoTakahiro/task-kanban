@@ -93,6 +93,7 @@ task-kanban/
 
 - 文字数の上限は `src/lib/tasks.ts` の `titleMaxLength` / `descriptionMaxLength` と DB の CHECK 制約で二重に持っている。変えるときは両方を合わせる。
 - RLS は有効だが、認証がまだないため anon / authenticated に select・insert・update・delete をすべて許可している（ユーザー承認済みの暫定措置）。publishable キーを知っていれば誰でも書き換えられるので、認証を入れたらポリシーを絞る。
+- このプロジェクトでは public スキーマに作ったテーブルに API ロール（anon / authenticated）の権限が自動で付かない。新しいテーブルを作ったら RLS ポリシーとは別に `grant select, insert, update, delete on table ... to anon, authenticated;` が必要（付け忘れると `permission denied for table` になる）。
 - スキーマを変えたら `generate_typescript_types` で型を作り直し、`src/lib/database.types.ts` を上書きする。
 
 ### 画面の構成
