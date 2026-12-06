@@ -17,8 +17,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Next.js + Supabaseで構築し、Vercelにデプロイする。
 
 ## 技術スタック
-- Next.js (App Router)
+- Next.js 16 (App Router, Turbopack) / React 19
 - TypeScript
+- Tailwind CSS v4
 - Supabase (データベース)
 - Vitest + Testing Library (テスト)
 - Vercel (デプロイ)
@@ -107,7 +108,50 @@ task-kanban/
 
 ### Supabase MCP
 - `.mcp.json` に Supabase MCP（`https://mcp.supabase.com/mcp`）を設定済み。テーブル確認（`list_tables`）、マイグレーション適用（`apply_migration`）、型生成（`generate_typescript_types`）などに使う。
-- スキーマ変更前は既存テーブルを確認し、変更はマイグレーションとして適用する。
+- 対象プロジェクトは `task-kanban`（project_id: `kkpzqztqxuelofczlyed`）。
+- スキーマ変更前は既存テーブルを確認し、変更はマイグレーションとして適用する。DDL は `apply_migration`、データ確認は `execute_sql` を使う。
+- マイグレーションの SQL はリポジトリに保存しておらず、Supabase 側にだけ記録されている（`list_migrations` で確認）。適用済みのマイグレーション：
+  1. `create_tasks_table`：tasks テーブル、CHECK 制約、`set_updated_at()` 関数とトリガー、RLS とポリシー4本
+  2. `grant_tasks_privileges`：anon / authenticated への GRANT
+
+### スキーマ変更の手順
+1. `list_tables`（verbose）で今の構造を確認する
+2. `apply_migration` で変更する（新しいテーブルなら RLS・ポリシー・GRANT もまとめて入れる）
+3. `get_advisors`（security）で警告がないか確認する
+4. anon ロールで実際に操作できるかを `execute_sql` で確認する。`begin; set local role anon; ...; rollback;` の形にすると、データを残さずに RLS と GRANT を検証できる（ただしトランザクション内では `now()` が変わらないので、`updated_at` のトリガーは別々の呼び出しで確認する）
+5. `generate_typescript_types` で型を作り直し `src/lib/database.types.ts` を上書きする
+6. `src/lib/tasks.ts`（定数・型・CRUD）、画面、`__tests__/helpers/fakeSupabase.ts` を合わせて直す
+
+例：ステータスを増やす場合は、DB の `status` の CHECK 制約、`tasks.ts` の `taskStatuses` と `taskStatusLabels` を変える。画面の列とフォームの選択肢は `taskStatuses` から自動で作られる。
+
+## 実装メモ
+
+### Next.js の設定
+- `next.config.ts` で `cacheComponents` と `partialPrefetching` が有効になっている。Server Component でデータを取得する場合は、取得する部分を `<Suspense>` で囲むか `'use cache'` を使わないと、dev overlay に blocking-route の警告が出る（`node_modules/next/dist/docs/app/getting-started/caching.md`）。今はクライアントコンポーネントで取得しているので、この影響を受けない。
+- 環境変数は `process.env.NEXT_PUBLIC_...` のように直接書く。`process.env[varName]` や `const env = process.env` を経由すると、ブラウザ向けのビルドに値が埋め込まれない（`node_modules/next/dist/docs/app/guides/environment-variables.md`）。
+
+### 画面・アクセシビリティの約束事（テストはこの名前で要素を探す）
+- 列：`<section aria-label="Todo">` など（role `region`、名前はステータスの表示名）。見出しには件数（`2件`）を表示し、0件のときは `タスクはありません` を表示する
+- フォーム：追加は `aria-label="タスクを追加"`、編集は `aria-label="タスクを編集"`。入力欄のラベルは `タイトル` / `説明` / `ステータス`。ボタンは `追加` / `保存` / `キャンセル`
+- カードのボタン：`「<タイトル>」を編集` / `「<タイトル>」を削除`（aria-label）
+- 削除確認：`role="alertdialog"`、名前は `タスクの削除`、ボタンは `削除する` / `キャンセル`。Escape キーで閉じる。初期フォーカスはキャンセル側にある
+- エラー：入力エラーは各入力欄の下、通信エラーは画面上部に、どちらも `role="alert"` で表示する。読み込み中は `role="status"`
+- これらの文言を変えるときは、テストも同時に直す
+
+### テストの書き方
+- `@testing-library/user-event` と `@testing-library/jest-dom` は未導入。操作は `fireEvent`、検証は `toBeDefined()` / `toBeNull()` / `textContent` / `value` で行う。非同期の反映は `findBy*` か `waitFor` で待つ
+- `__tests__/helpers/` は `.test.` を含まないファイル名にしているので、テストとして実行されない
+- 偽の Supabase は `await Promise.resolve()` を挟んで非同期で結果を返す。本物と同じく、「操作した直後はまだ反映されていない」状態になる
+
+### 今後の課題（未実装）
+- 認証（Supabase Auth）。入れたら tasks に `user_id` を追加し、RLS を本人の行だけに絞る。Cookie を使うなら `@supabase/ssr` を導入する
+- ドラッグ＆ドロップでの列の移動（今は編集フォームの select でステータスを変える）
+- リアルタイム同期（別タブや別端末の変更は、再読み込みするまで反映されない）
+- 列の中の並び順の変更（今は `created_at` の昇順に固定）
+
+### 開発環境の注意
+- Windows 環境。git の `LF will be replaced by CRLF` という警告は改行コードの変換の案内で、問題はない
+- メモリが足りなくなると、バックグラウンドで動かしている `npm run dev` を Claude Code が止めることがある。止まったら起動し直す
 
 ## 開発コマンド
 
