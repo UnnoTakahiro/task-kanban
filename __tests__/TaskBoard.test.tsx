@@ -336,7 +336,9 @@ describe('削除', () => {
 
     const dialog = screen.getByRole('alertdialog', { name: 'タスクの削除' })
     expect(within(dialog).getByText('「消すタスク」を削除しますか？')).toBeDefined()
-    expect(within(await findColumn('Todo')).getByText('消すタスク')).toBeDefined()
+    // モーダル表示中は背景が aria-hidden になるため、hidden: true で背景の列を探す
+    const todo = screen.getByRole('region', { name: 'Todo', hidden: true })
+    expect(within(todo).getByText('消すタスク')).toBeDefined()
   })
 
   test('確認ダイアログで「削除する」を押すとすぐ一覧から消える', async () => {

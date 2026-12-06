@@ -1,6 +1,11 @@
 'use client'
 
 import { useId, useState, type FormEvent } from 'react'
+import { Button } from '@/components/ui/button'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
 import {
   descriptionMaxLength,
   taskStatusLabels,
@@ -50,95 +55,74 @@ export default function TaskForm({
     }
   }
 
-  const inputClass =
-    'w-full rounded border border-zinc-300 bg-white px-2 py-1 text-sm dark:border-zinc-600 dark:bg-zinc-900'
-
   return (
+    // 置かれた場所の幅に合わせて、広いときはタイトルとステータスを横に並べる
     <form
       aria-label={label}
       onSubmit={handleSubmit}
       noValidate
-      className="flex flex-col gap-2"
+      className="@container flex flex-col gap-4"
     >
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-title`} className="text-sm font-medium">
-          タイトル
-        </label>
-        <input
-          id={`${id}-title`}
-          type="text"
-          value={values.title}
-          aria-invalid={errors.title ? true : undefined}
-          aria-describedby={errors.title ? `${id}-title-error` : undefined}
-          onChange={(e) => setValues({ ...values, title: e.target.value })}
-          className={inputClass}
-        />
-        {errors.title && (
-          <p id={`${id}-title-error`} role="alert" className="text-sm text-red-600">
-            {errors.title}
-          </p>
-        )}
+      <div className="grid gap-4 @lg:grid-cols-[1fr_12rem]">
+        <Field data-invalid={errors.title ? true : undefined}>
+          <FieldLabel htmlFor={`${id}-title`}>タイトル</FieldLabel>
+          <Input
+            id={`${id}-title`}
+            type="text"
+            value={values.title}
+            placeholder="例：議事録をまとめる"
+            aria-invalid={errors.title ? true : undefined}
+            aria-describedby={errors.title ? `${id}-title-error` : undefined}
+            onChange={(e) => setValues({ ...values, title: e.target.value })}
+          />
+          {errors.title && <FieldError id={`${id}-title-error`}>{errors.title}</FieldError>}
+        </Field>
+
+        <Field>
+          <FieldLabel htmlFor={`${id}-status`}>ステータス</FieldLabel>
+          <NativeSelect
+            id={`${id}-status`}
+            value={values.status}
+            onChange={(e) => setValues({ ...values, status: e.target.value as TaskStatus })}
+            className="w-full"
+          >
+            {taskStatuses.map((status) => (
+              <NativeSelectOption key={status} value={status}>
+                {taskStatusLabels[status]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-description`} className="text-sm font-medium">
-          説明
-        </label>
-        <textarea
+      <Field data-invalid={errors.description ? true : undefined}>
+        <FieldLabel htmlFor={`${id}-description`}>説明</FieldLabel>
+        <Textarea
           id={`${id}-description`}
           value={values.description}
           rows={2}
+          placeholder="補足があれば入力（任意）"
           aria-invalid={errors.description ? true : undefined}
           aria-describedby={errors.description ? `${id}-description-error` : undefined}
           onChange={(e) => setValues({ ...values, description: e.target.value })}
-          className={inputClass}
         />
         {errors.description && (
-          <p id={`${id}-description-error`} role="alert" className="text-sm text-red-600">
-            {errors.description}
-          </p>
+          <FieldError id={`${id}-description-error`}>{errors.description}</FieldError>
         )}
-        <p className="text-xs text-zinc-500">
+        <FieldDescription className="text-right text-xs tabular-nums">
           {values.description.length} / {descriptionMaxLength}
-        </p>
-      </div>
+        </FieldDescription>
+      </Field>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-status`} className="text-sm font-medium">
-          ステータス
-        </label>
-        <select
-          id={`${id}-status`}
-          value={values.status}
-          onChange={(e) => setValues({ ...values, status: e.target.value as TaskStatus })}
-          className={inputClass}
-        >
-          {taskStatuses.map((status) => (
-            <option key={status} value={status}>
-              {taskStatusLabels[status]}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="rounded bg-zinc-900 px-3 py-1 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          {submitLabel}
-        </button>
+      <div className="flex justify-end gap-2">
         {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isSubmitting}
-            className="rounded border border-zinc-300 px-3 py-1 text-sm dark:border-zinc-600"
-          >
+          <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
             キャンセル
-          </button>
+          </Button>
         )}
+        <Button type="submit" disabled={isSubmitting}>
+          {submitLabel}
+        </Button>
       </div>
     </form>
   )

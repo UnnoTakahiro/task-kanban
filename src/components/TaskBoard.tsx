@@ -2,9 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { CircleAlert, Loader2, Plus } from 'lucide-react'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import TaskCard from '@/components/TaskCard'
 import TaskForm from '@/components/TaskForm'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { Database } from '@/lib/database.types'
 import { createSupabaseClient } from '@/lib/supabase'
 import {
@@ -16,9 +20,17 @@ import {
   updateTask,
   type Task,
   type TaskFormValues,
+  type TaskStatus,
 } from '@/lib/tasks'
 
 type LoadState = 'loading' | 'loaded' | 'failed'
+
+// 列見出しのドットの色（ステータスを見分けやすくするための装飾）
+const statusDotClasses: Record<TaskStatus, string> = {
+  todo: 'bg-slate-400',
+  in_progress: 'bg-blue-500',
+  done: 'bg-emerald-500',
+}
 
 export default function TaskBoard() {
   const clientRef = useRef<SupabaseClient<Database> | null>(null)
@@ -93,33 +105,44 @@ export default function TaskBoard() {
   return (
     <div className="flex flex-col gap-6">
       {errorMessage && (
-        <p
-          role="alert"
-          className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200"
-        >
-          {errorMessage}
-        </p>
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
       )}
 
       {loadState === 'loading' && (
-        <p role="status" className="text-sm text-zinc-500">
+        <p
+          role="status"
+          className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"
+        >
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           読み込み中...
         </p>
       )}
 
       {loadState === 'loaded' && (
         <>
-          <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <h2 className="mb-2 font-semibold">タスクを追加</h2>
-            <TaskForm
-              label="タスクを追加"
-              submitLabel="追加"
-              onSubmit={handleCreate}
-              resetOnSuccess
-            />
-          </section>
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2 className="flex items-center gap-2">
+                  <Plus className="size-4 text-muted-foreground" aria-hidden="true" />
+                  タスクを追加
+                </h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <TaskForm
+                label="タスクを追加"
+                submitLabel="追加"
+                onSubmit={handleCreate}
+                resetOnSuccess
+              />
+            </CardContent>
+          </Card>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid items-start gap-4 md:grid-cols-3">
             {taskStatuses.map((status) => {
               const label = taskStatusLabels[status]
               const columnTasks = tasks.filter((task) => task.status === status)
@@ -127,16 +150,22 @@ export default function TaskBoard() {
                 <section
                   key={status}
                   aria-label={label}
-                  className="flex flex-col gap-3 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-800"
+                  className="flex flex-col gap-3 rounded-xl bg-muted/60 p-3 ring-1 ring-foreground/5"
                 >
-                  <h2 className="flex items-center justify-between font-semibold">
+                  <h2 className="flex items-center gap-2 px-1 text-sm font-semibold">
+                    <span
+                      className={`size-2 rounded-full ${statusDotClasses[status]}`}
+                      aria-hidden="true"
+                    />
                     <span>{label}</span>
-                    <span className="text-sm font-normal text-zinc-500">
+                    <Badge variant="secondary" className="ml-auto tabular-nums">
                       {columnTasks.length}件
-                    </span>
+                    </Badge>
                   </h2>
                   {columnTasks.length === 0 ? (
-                    <p className="text-sm text-zinc-500">タスクはありません</p>
+                    <p className="rounded-lg border border-dashed border-foreground/15 py-8 text-center text-sm text-muted-foreground">
+                      タスクはありません
+                    </p>
                   ) : (
                     <ul className="flex flex-col gap-2">
                       {columnTasks.map((task) => (
