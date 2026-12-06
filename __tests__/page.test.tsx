@@ -1,20 +1,38 @@
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
+import { createClient } from '@supabase/supabase-js'
 import Page from '@/app/page'
+import { createFakeSupabase } from './helpers/fakeSupabase'
+
+// 外部依存の Supabase だけをインメモリの偽物に置き換える
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: vi.fn(),
+}))
+
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co')
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test')
+  vi.mocked(createClient).mockReturnValue(
+    createFakeSupabase().client as unknown as ReturnType<typeof createClient>,
+  )
+})
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllEnvs()
+  vi.resetAllMocks()
 })
 
-test('ホームページに見出しが表示される', () => {
+test('トップページに見出し「タスク管理カンバン」が表示される', () => {
   render(<Page />)
   expect(
-    screen.getByRole('heading', { level: 1, name: /to get started/i }),
+    screen.getByRole('heading', { level: 1, name: 'タスク管理カンバン' }),
   ).toBeDefined()
 })
 
-test('Documentation リンクが Next.js ドキュメントを指している', () => {
+test('トップページに Todo・In Progress・Done の3つの列が表示される', async () => {
   render(<Page />)
-  const link = screen.getByRole('link', { name: 'Documentation' })
-  expect(link.getAttribute('href')).toMatch(/^https:\/\/nextjs\.org\/docs/)
+  for (const name of ['Todo', 'In Progress', 'Done']) {
+    expect(await screen.findByRole('region', { name })).toBeDefined()
+  }
 })
