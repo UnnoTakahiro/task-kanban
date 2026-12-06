@@ -20,6 +20,7 @@ Next.js + Supabaseで構築し、Vercelにデプロイする。
 - Next.js 16 (App Router, Turbopack) / React 19
 - TypeScript
 - Tailwind CSS v4
+- shadcn/ui（CLI v4、ベースは Radix、プリセットは nova）
 - Supabase (データベース)
 - Vitest + Testing Library (テスト)
 - Vercel (デプロイ)
@@ -32,14 +33,16 @@ task-kanban/
 │   ├── app/               # App Router のルート
 │   │   ├── layout.tsx     # ルートレイアウト
 │   │   ├── page.tsx       # トップページ
-│   │   ├── globals.css    # グローバルスタイル（Tailwind v4 のテーマ変数）
+│   │   ├── globals.css    # グローバルスタイル（Tailwind v4 と shadcn/ui のテーマ変数）
 │   │   └── favicon.ico
 │   ├── components/        # クライアントコンポーネント
 │   │   ├── TaskBoard.tsx  # カンバン本体（一覧取得・追加・更新・削除と状態管理）
 │   │   ├── TaskCard.tsx   # タスク1件の表示と編集モード切り替え
 │   │   ├── TaskForm.tsx   # 追加・編集共通のフォーム（入力チェック付き）
-│   │   └── ConfirmDialog.tsx # 削除前の確認ダイアログ（role="alertdialog"）
+│   │   ├── ConfirmDialog.tsx # 削除前の確認ダイアログ（role="alertdialog"）
+│   │   └── ui/            # shadcn/ui の CLI で追加したコンポーネント（`npx shadcn@latest add` で生成）
 │   ├── lib/
+│   │   ├── utils.ts       # shadcn/ui の `cn`（`cn` パッケージの再エクスポート）
 │   │   ├── supabase.ts    # Supabase クライアント生成と接続チェック
 │   │   ├── database.types.ts # Supabase MCP で生成した DB の型（手で編集しない）
 │   │   └── tasks.ts       # タスクの型・ステータス定義・入力チェック・CRUD 関数
@@ -48,6 +51,7 @@ task-kanban/
 │   └── helpers/fakeSupabase.ts # テスト用のインメモリ Supabase（tasks テーブルのみ）
 ├── public/                # 静的ファイル（画像・SVG など）
 ├── .env.example           # 環境変数のテンプレート（コミット対象）
+├── components.json        # shadcn/ui の設定（CSS の場所・エイリアス・アイコンなど）
 ├── .mcp.json              # MCP サーバー設定（Supabase MCP）
 ├── next.config.ts         # Next.js 設定
 ├── vitest.config.mts      # Vitest 設定
@@ -130,6 +134,61 @@ task-kanban/
 - `next.config.ts` で `cacheComponents` と `partialPrefetching` が有効になっている。Server Component でデータを取得する場合は、取得する部分を `<Suspense>` で囲むか `'use cache'` を使わないと、dev overlay に blocking-route の警告が出る（`node_modules/next/dist/docs/app/getting-started/caching.md`）。今はクライアントコンポーネントで取得しているので、この影響を受けない。
 - 環境変数は `process.env.NEXT_PUBLIC_...` のように直接書く。`process.env[varName]` や `const env = process.env` を経由すると、ブラウザ向けのビルドに値が埋め込まれない（`node_modules/next/dist/docs/app/guides/environment-variables.md`）。
 
+### shadcn/ui
+- `npx shadcn@latest init --base radix --preset nova` で導入した。設定は `components.json`（style `radix-nova`、`rsc: true`、baseColor `neutral`、CSS 変数を使う、アイコンは lucide）
+- コンポーネントは `npx shadcn@latest add <名前>` で `src/components/ui/` に追加する。生成されたファイルは自分のコードとして編集してよい
+- import はエイリアスを使う（例：`import { Button } from "@/components/ui/button"`）
+- `cn` は `clsx` + `tailwind-merge` ではなく、公式の `cn` パッケージを使う（2026年9月からの方式）。`src/lib/utils.ts` は `export { cn } from "cn"` だけ。`clsx` / `tailwind-merge` は入れない
+- テーマの色は `globals.css` の CSS 変数（`--background` / `--primary` など）で管理する。ダークモードは `.dark` クラスで切り替える（`@custom-variant dark`）
+- フォント：`globals.css` の `--font-sans` は `var(--font-geist-sans)`（`layout.tsx` の Geist の変数）を参照する。init は `var(--font-sans)` という自分自身を参照する値を書いたので、手で直した。init を再実行したら、ここを確認する
+- 画面のコンポーネントはすべて shadcn/ui で組んでいる（追加済み：button / card / input / textarea / label / native-select / alert-dialog / alert / badge / field / separator）。生成されたファイルは `cn` を `@/lib/utils` ではなく `"cn"` から直接 import している
+  - TaskForm のステータスは Radix の `Select` ではなく `NativeSelect`（中身はネイティブの `<select>`）を使う。テストが `fireEvent.change` で選択するため
+  - ConfirmDialog は `AlertDialog` を `open` 固定で描画し、閉じる操作（キャンセル・Escape）を `onOpenChange` で `onCancel` に流す。初期フォーカスがキャンセル側になるのは Radix の既定の動き
+  - モーダル表示中は Radix が背景を `aria-hidden` にするので、テストでダイアログ表示中に背景の要素を role で探すときは `{ hidden: true }` を付ける
+  - 入力エラーは `FieldError`、通信エラーは `Alert` が `role="alert"` を付ける（自前で重ねて付けない）
+  - ステータスごとの色（列見出しのドット）は `TaskBoard.tsx` の `statusDotClasses` で持つ。ステータスを増やしたらここも足す
+- 変更するときも、下の「画面・アクセシビリティの約束事」にあるラベルと role は変えない
+- CLI のオプションやコンポーネントの API は変わりやすいので、Context7（`/websites/ui_shadcn`）で最新のドキュメントを確認してから使う
+
+### デザインルール
+画面を足したり直したりするときは、今のデザインに合わせて次のルールを守る。
+
+**部品の選び方**
+- 素の `<button>` / `<input>` / `<textarea>` / `<select>` は書かず、`src/components/ui/` の Button / Input / Textarea / NativeSelect を使う。必要な部品がなければ `npx shadcn@latest add` で足す（自前で似た部品を作らない）
+- フォームの1項目は `Field` + `FieldLabel` + 入力欄 + `FieldError`（+ 補足があれば `FieldDescription`）の形にする。エラー時は `Field` に `data-invalid`、入力欄に `aria-invalid` を付ける
+- まとまった入力や表示の枠は `Card`（`CardHeader` / `CardTitle` / `CardContent`）を使う。タスクカードのように小さいものは `size="sm"`
+- 件数などの小さなラベルは `Badge variant="secondary"`、画面全体のエラーは `Alert variant="destructive"` + lucide のアイコン
+- 破壊的な操作の確認は `AlertDialog`。確定ボタンは `variant="destructive"`、`AlertDialogMedia` にアイコン（削除なら `Trash2`）を置く
+
+**色**
+- 色はテーマの CSS 変数から作られたクラス（`bg-background` / `bg-card` / `bg-muted` / `text-foreground` / `text-muted-foreground` / `text-destructive` / `border-border` / `ring-foreground/10` など）を使う。`zinc-*` / `red-*` / `white` / `black` のような固定の色は書かない（ダークモードが自動で効かなくなるため）
+- 例外は意味のある色分けだけ。今はステータスのドット（Todo=`slate-400`、In Progress=`blue-500`、Done=`emerald-500`）のみで、`TaskBoard.tsx` の `statusDotClasses` にまとめている。新しくアクセント色を使うときも、同じように1か所の定数にまとめる
+- 削除など破壊的な操作は destructive 系の色（`text-destructive`、`bg-destructive/10`）で示す
+- `dark:` を個別に書く必要があるデザインは避ける。変数で足りないときだけ使う
+
+**レイアウトと余白**
+- ページは `max-w-6xl` の中央寄せ、余白は `px-4 py-8 sm:py-12`。セクション同士の間隔は `gap-6`、フォーム項目の間は `gap-4`、カード同士は `gap-2`
+- カンバンの列は `md:grid-cols-3` で、スマホ幅では縦に並ぶ。列の背景は `bg-muted/60` + `rounded-xl` + `ring-1 ring-foreground/5`
+- フォームは `@container` を使い、置かれた場所の幅で並びを変える（広いときはタイトルとステータスを横並び、列の中では縦並び）。画面幅（`md:`）ではなくコンテナの幅（`@lg:`）で判定する
+- 空の状態は、破線の枠（`border-dashed`）で中央寄せの `text-muted-foreground` の文言を出す
+- 角丸は shadcn の既定（Card は `rounded-xl`、ボタンや入力欄は `rounded-lg`）に合わせ、独自の値を足さない
+
+**文字**
+- 見出しの大きさ：h1 は `text-2xl font-bold tracking-tight`、カードの見出しは `CardTitle`、列見出しは `text-sm font-semibold`、タスクのタイトルは `font-medium`
+- 補足の文や件数は `text-sm` / `text-xs` + `text-muted-foreground`。数字が変わる箇所（件数・文字数）は `tabular-nums` を付ける
+- 長いタイトルや説明は `break-words`、説明の改行は `whitespace-pre-wrap` で表示する
+
+**アイコンと操作**
+- アイコンは lucide-react を使う。飾りのアイコンには `aria-hidden="true"` を付ける（lucide は既定で付くが、自分で包む要素に付け忘れない）
+- アイコンだけのボタンは `Button variant="ghost" size="icon-sm"` にし、必ず `aria-label`（読み上げ用）と `title`（マウス用のツールチップ）を付ける
+- カードの操作ボタンは普段は控えめ（`opacity-60`）にし、hover と `focus-within` で `opacity-100` にする。キーボードでも見えなくならないようにする
+- 主な操作は `Button`（default）、取り消しは `variant="outline"`。フォームのボタンは右寄せで「キャンセル → 確定」の順に並べる
+- 読み込み中は `Loader2` に `animate-spin` を付けて文言と一緒に出す
+- 動きは `transition-shadow` / `transition-opacity` 程度の控えめなものにする（hover でカードの影を強める、など）
+
+**確認方法**
+- 見た目を変えたら、Playwright MCP でデスクトップ幅（1280px）・スマホ幅（375px）・ダークモード（`document.documentElement.classList.add('dark')`）のスクリーンショットを撮って確認する。スクリーンショットは `.playwright-mcp/` に保存する（MCP の設定でこのフォルダとリポジトリ直下しか書き込めない）
+
 ### 画面・アクセシビリティの約束事（テストはこの名前で要素を探す）
 - 列：`<section aria-label="Todo">` など（role `region`、名前はステータスの表示名）。見出しには件数（`2件`）を表示し、0件のときは `タスクはありません` を表示する
 - フォーム：追加は `aria-label="タスクを追加"`、編集は `aria-label="タスクを編集"`。入力欄のラベルは `タイトル` / `説明` / `ステータス`。ボタンは `追加` / `保存` / `キャンセル`
@@ -160,6 +219,7 @@ npm run dev        # 開発サーバー（http://localhost:3000）
 npm run build      # 本番ビルド
 npm run lint       # ESLint（flat config: eslint.config.mjs）
 npx tsc --noEmit   # 型チェック（専用スクリプトなし）
+npx shadcn@latest add button   # shadcn/ui のコンポーネントを追加（src/components/ui/ に生成）
 
 npm test           # Vitest（watch モード）
 npm run test:run   # Vitest を1回だけ実行（CI 向け）
