@@ -3,6 +3,8 @@
 タスクを **Todo / In Progress / Done** の3つの列で管理するカンバンアプリです。
 Next.js（App Router）と Supabase で作り、画面は shadcn/ui で組んでいます。
 
+**公開サイト**：https://task-kanban-ashen.vercel.app/
+
 ## できること
 
 - タスクの追加・編集・削除（削除の前に確認ダイアログを表示）

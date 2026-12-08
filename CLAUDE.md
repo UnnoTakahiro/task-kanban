@@ -14,7 +14,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 概要
 タスク管理カンバン。タスクの追加・編集・削除・一覧表示とステータス管理（Todo / In Progress / Done）ができる。
-Next.js + Supabaseで構築し、Vercelにデプロイする。
+Next.js + Supabaseで構築し、Vercelにデプロイしている。
+
+- 本番 URL：https://task-kanban-ashen.vercel.app/ （GitHub の `master` へのプッシュで Vercel が自動デプロイする想定）
+- 本番とローカルは同じ Supabase プロジェクト（`task-kanban`）を使っている。本番で動作確認するときに作ったタスクは、確認後に必ず削除する
 
 ## 技術スタック
 - Next.js 16 (App Router, Turbopack) / React 19
